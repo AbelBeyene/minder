@@ -5,6 +5,26 @@ import 'package:flutter/services.dart';
 /// Service for communication with native Android code via MethodChannel
 class PlatformChannelService {
   static const platform = MethodChannel('com.example.minder/blocker');
+  Function(Map<String, dynamic>)? _usageUpdateCallback;
+  Function(String packageName)? _appBlockedCallback;
+
+  void _ensureHandlerRegistered() {
+    platform.setMethodCallHandler((final call) async {
+      switch (call.method) {
+        case 'onUsageUpdate':
+          final Map<String, dynamic> data = Map<String, dynamic>.from(
+            call.arguments as Map<dynamic, dynamic>,
+          );
+          _usageUpdateCallback?.call(data);
+          break;
+        case 'onAppBlocked':
+          final String packageName = call.arguments as String;
+          _appBlockedCallback?.call(packageName);
+          break;
+      }
+      return null;
+    });
+  }
 
   /// Start the native app blocker service
   /// Returns true if successfully started
@@ -80,25 +100,14 @@ class PlatformChannelService {
   /// Register a listener for app usage updates from native layer
   /// Callback is triggered when app usage is updated
   void onUsageUpdate(Function(Map<String, dynamic>) callback) {
-    platform.setMethodCallHandler((final call) async {
-      if (call.method == 'onUsageUpdate') {
-        final Map<String, dynamic> data = Map<String, dynamic>.from(
-          call.arguments as Map<dynamic, dynamic>,
-        );
-        callback(data);
-      }
-      return null;
-    });
+    _usageUpdateCallback = callback;
+    _ensureHandlerRegistered();
   }
 
   /// Register listener for app blocked event
   void onAppBlocked(Function(String packageName) callback) {
-    platform.setMethodCallHandler((final call) async {
-      if (call.method == 'onAppBlocked') {
-        final String packageName = call.arguments as String;
-        callback(packageName);
-      }
-    });
+    _appBlockedCallback = callback;
+    _ensureHandlerRegistered();
   }
 
   /// Get list of installed apps from device
